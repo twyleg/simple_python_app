@@ -254,7 +254,7 @@ class GenericApplication:
         self._arg_parser.add_argument(
             "-q",
             "--quiet",
-            help="Run quietly without unnecessary outputs. Incompatible with -v/--verbose!",
+            help="Run quietly without unnecessary outputs. Incompatible with -vv/--verbose!",
             action="store_true"
         )
 
@@ -281,28 +281,20 @@ class GenericApplication:
         )
         # fmt: on
 
-        try:
-            if self._add_arguments_method_available:
-                self.add_arguments(self._arg_parser)  # type: ignore[attr-defined]
+        if self._add_arguments_method_available:
+            self.add_arguments(self._arg_parser)  # type: ignore[attr-defined]
 
-            self._args, _ = self._arg_parser.parse_known_args(argv)
+        try:
+            self._args = self._arg_parser.parse_args(argv)
 
             if self._args.verbose and self._args.quiet:
-                raise argparse.ArgumentError(None, "-v/--verbose and -q/--quiet are incompatible!")
+                self._arg_parser.error("-vv/--verbose and -q/--quiet are incompatible!")
 
         except argparse.ArgumentError as e:
-            # Handle exit on error manually to avoid automatic exit in shell mode
-            self.__init_default_logging()
-            logm.error("Error during argument parsing:")
-            logm.error(e)
-            self.__exit(error=True)
-        except (SystemExit, self.CustomHelpAction.HelpRequested, self.CustomVersionAction.VersionRequested):
+            # Shell mode needs exit_on_error=False. Report CLI errors through argparse.
+            self._arg_parser.error(str(e))
+        except (self.CustomHelpAction.HelpRequested, self.CustomVersionAction.VersionRequested):
             self.__exit(error=False)
-        except BaseException as e:
-            self.__init_default_logging()
-            logm.error('Error during user "add_arguments()" method:', self.config.logging_config_filepath)
-            logm.error(e)
-            self.__exit(error=True)
 
     def __get_log_level(self) -> int | None:
         if self._args.verbose:  # type: ignore[union-attr]
